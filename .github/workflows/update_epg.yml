@@ -1,0 +1,31 @@
+name: Nightly EPG Update
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run EPG merger
+        run: python update_epg.py
+
+      - name: Commit and push updated EPG
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add epg_de_ru.xml.gz
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update EPG [skip ci]" && git push)
