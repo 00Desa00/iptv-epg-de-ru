@@ -1,10 +1,9 @@
 import gzip
-import io
-import os
 import sys
 import urllib.request
 
 sys.stdout.reconfigure(encoding='utf-8')
+
 
 def fetch_gz(url):
     print(f"Fetching {url}...")
@@ -12,9 +11,20 @@ def fetch_gz(url):
     with urllib.request.urlopen(req, timeout=45) as resp:
         return gzip.decompress(resp.read()).decode('utf-8', errors='ignore')
 
+
+def extract_tv_inner(xml_str):
+    idx_tv = xml_str.find('<tv')
+    idx_end = xml_str.rfind('</tv>')
+    if -1 in (idx_tv, idx_end):
+        raise ValueError("Invalid XMLTV structure")
+    start_gt = xml_str.find('>', idx_tv)
+    return xml_str[:start_gt + 1], xml_str[start_gt + 1:idx_end]
+
+
 def main():
     de_xml = fetch_gz('https://epgshare01.online/epgshare01/epg_ripper_DE1.xml.gz')
     ru_xml = fetch_gz('http://programtv.ru/xmltv.xml.gz')
+    stvp_xml = fetch_gz('https://i.mjh.nz/SamsungTVPlus/de.xml.gz')
 
     channel_aliases = {
         "146": ["Первый канал (1TV Europa)", "Первый канал", "1TV Europa"],
@@ -40,23 +50,16 @@ def main():
             extra_names = "".join([f"\n<display-name>{a}</display-name>" for a in aliases])
             ru_xml = ru_xml.replace(pattern, pattern + extra_names)
 
-    idx_tv_de = de_xml.find('<tv')
-    idx_tv_end_de = de_xml.rfind('</tv>')
-    idx_tv_ru = ru_xml.find('<tv')
-    idx_tv_end_ru = ru_xml.rfind('</tv>')
+    header, content_de = extract_tv_inner(de_xml)
+    _, content_ru = extract_tv_inner(ru_xml)
+    _, content_stvp = extract_tv_inner(stvp_xml)
 
-    if -1 in (idx_tv_de, idx_tv_end_de, idx_tv_ru, idx_tv_end_ru):
-        raise ValueError("Invalid XMLTV structure")
-
-    header = de_xml[:de_xml.find('>', idx_tv_de) + 1] + "\n"
-    content_de = de_xml[de_xml.find('>', idx_tv_de) + 1:idx_tv_end_de]
-    content_ru = ru_xml[ru_xml.find('>', idx_tv_ru) + 1:idx_tv_end_ru]
-
-    merged = header + content_de + "\n" + content_ru + "\n</tv>"
+    merged = header + "\n" + content_de + "\n" + content_ru + "\n" + content_stvp + "\n</tv>"
     out_file = "epg_de_ru.xml.gz"
     with gzip.open(out_file, 'wb') as f:
         f.write(merged.encode('utf-8'))
     print(f"Successfully generated {out_file} ({len(merged)} characters).")
+
 
 if __name__ == '__main__':
     main()
